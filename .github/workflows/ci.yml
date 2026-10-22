@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ["22", "24"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: typecheck
+        run: npm run typecheck
+
+      - name: build
+        run: npm run build
+
+      - name: test
+        run: node --test test/*.test.ts
+
+      - name: scan the clean fixture (must be clean)
+        run: |
+          node packages/cli/dist/cli.js scan \
+            --fail-on low \
+            --format none \
+            -- node fixtures/clean-server/server.mjs
+
+      - name: scan the poisoned fixture (must fail)
+        run: |
+          if node packages/cli/dist/cli.js scan \
+            --fail-on critical \
+            --format none \
+            -- node fixtures/tool-poisoning/server.mjs; then
+            echo "the poisoned server was not caught"
+            exit 1
+          fi

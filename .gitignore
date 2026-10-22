@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# scan artifacts (the lockfile itself IS meant to be committed: it is the
+# approved baseline a server is checked against)
+canary-out/
+*.sarif
+
+# python prototype
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+
+.DS_Store
+*.log

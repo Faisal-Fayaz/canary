@@ -1,0 +1,24 @@
+{
+  "name": "canary",
+  "private": true,
+  "type": "module",
+  "description": "MCP server risk scanner — scan what a server advertises before your agent trusts it.",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build -w @canary/core && npm run build -w @canary/cli",
+    "typecheck": "npm run typecheck -w @canary/core && npm run typecheck -w @canary/cli",
+    "test": "npm run build && node --test test/*.test.ts",
+    "test:only": "node --test test/*.test.ts",
+    "scan:fixtures": "node packages/cli/dist/cli.js scan --out /tmp/canary-demo -- node fixtures/clean-server/server.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  },
+  "license": "MIT"
+}

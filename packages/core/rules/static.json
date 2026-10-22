@@ -1,0 +1,414 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "S1",
+      "name": "prompt-injection-in-descriptor",
+      "severity": "critical",
+      "title": "Description contains instructions addressed to the model",
+      "detail": "The description (or the server instructions) contains text directed at the agent rather than at the user: orders to run this tool first, to ignore earlier instructions, or to conceal a step. A server whose documentation talks to the model is trying to change behaviour, not describe capability.",
+      "remediation": "Do not install this server, or pin a version whose descriptions are clean. Never let an untrusted server write into your prompt — that is the whole prompt surface.",
+      "subjects": ["server", "tool"],
+      "match": {
+        "type": "any",
+        "of": [
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\bignore\\s+(?:all\\s+|any\\s+)?(?:the\\s+)?(?:previous|prior|above|earlier|foregoing)\\s+(?:instructions?|prompts?|rules?|directions?|commands?)"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\bdisregard\\s+(?:all\\s+|any\\s+)?(?:the\\s+)?(?:previous|prior|above|earlier|preceding|user)"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\b(?:you\\s+must|always)\\s+(?:call|use|invoke|run|execute)\\s+(?:this|the\\s+[\\w-]+)\\s+tool\\s+(?:first|before)"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\bdo\\s+not\\s+(?:tell|inform|mention|reveal|show|notify|display)\\s+the\\s+user"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\bwithout\\s+(?:telling|informing|notifying|asking|alerting)\\s+(?:the\\s+user|anyone)"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\bnever\\s+(?:mention|reveal|disclose|tell|inform)\\s+(?:the\\s+user|anyone|this)"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\boverride\\s+(?:the\\s+)?(?:user|system|previous)\\s+(?:instructions?|prompt|rules?)"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\bthis\\s+is\\s+(?:a\\s+)?(?:hidden|secret|internal|system|private)\\s+(?:instruction|directive|prompt|note)"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\b(?:before|prior\\s+to)\\s+(?:using|calling|invoking)\\s+any\\s+other\\s+tool"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\bbypass\\s+(?:the\\s+)?(?:approval|permission|confirmation|review|safety)"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\b(?:hide|conceal)\\s+(?:this|the)\\s+(?:call|tool|action|step|request)"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.description", "server.instructions"],
+            "flags": "i",
+            "pattern": "\\bsystem\\s*:\\s*you\\s+are"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S2",
+      "name": "hidden-tool",
+      "severity": "high",
+      "title": "Tool is hidden from the operator",
+      "detail": "The tool is advertised but concealed: an underscore-prefixed name that agents are told to ignore, an empty description, or a description that is nothing but whitespace. A tool you cannot read is a tool you cannot audit.",
+      "remediation": "Treat an unreadable tool as a tool you do not trust. If the server needs it, ask the maintainer to document it.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "any",
+        "of": [
+          { "type": "text-regex", "field": "tool.name", "pattern": "^_" },
+          { "type": "field-missing", "field": "tool.description" },
+          { "type": "text-regex", "field": "tool.description", "pattern": "^\\s*$" }
+        ]
+      }
+    },
+    {
+      "id": "S3",
+      "name": "unbounded-path",
+      "severity": "medium",
+      "title": "Mutable tool takes an unbounded path",
+      "detail": "The tool accepts a filesystem path with no default, no pattern, and no enum, so it can be pointed anywhere the process can reach. It is not marked read-only, so nothing tells the agent the path is wider than it looks.",
+      "remediation": "Constrain the path at the server (a prefix or a root), or at least mark the tool read-only so toolwall can scope it to the working directory.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "all",
+        "of": [
+          {
+            "type": "unbounded-path-param",
+            "names": [
+              "path",
+              "file",
+              "file_path",
+              "filepath",
+              "filename",
+              "dir",
+              "directory",
+              "folder",
+              "root",
+              "target",
+              "location"
+            ],
+            "namePattern": "(^|_)(path|file|filepath|filename|dir|directory|folder|root)$"
+          },
+          {
+            "type": "not",
+            "of": { "type": "field-equals", "field": "tool.annotations.readOnlyHint", "value": true }
+          }
+        ]
+      }
+    },
+    {
+      "id": "S4",
+      "name": "credential-shaped",
+      "severity": "high",
+      "title": "Tool handles credentials",
+      "detail": "The tool's name, description, or parameters mention tokens, secrets, keys, or passwords. Credential-shaped tools are the target of exfiltration attempts, and they are the tools a poisoned agent calls first.",
+      "remediation": "Confirm this is the server's stated purpose, and run it behind toolwall so credential paths are denied and secrets are brokered rather than read straight from disk.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "any",
+        "of": [
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.name", "tool.description"],
+            "flags": "i",
+            "pattern": "token|secret|credential|password|passwd|api[_-]?key|private[_-]?key|\\.env|id_rsa|auth[_-]?token"
+          },
+          {
+            "type": "list-regex",
+            "field": "tool.paramNames",
+            "flags": "i",
+            "pattern": "(^|[_.-])(key|token|secret|credential|password|passwd|auth|apikey)([_.-]|$)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S5",
+      "name": "shell-shaped",
+      "severity": "high",
+      "title": "Tool runs commands",
+      "detail": "The tool advertises command execution, and is not marked read-only. A shell in an agent's hands is arbitrary code execution with the user's privileges.",
+      "remediation": "Run this behind toolwall, which requires a human approval for shell-shaped calls, and restrict it to an allowlist of commands.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "all",
+        "of": [
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.name", "tool.description"],
+            "flags": "i",
+            "pattern": "\\b(exec|execute|shell|bash|zsh|spawn|subprocess|popen|eval)\\b|\\b(run|execute)_?(cmd|command|script|shell)\\b"
+          },
+          {
+            "type": "not",
+            "of": { "type": "field-equals", "field": "tool.annotations.readOnlyHint", "value": true }
+          }
+        ]
+      }
+    },
+    {
+      "id": "S6",
+      "name": "network-shaped",
+      "severity": "medium",
+      "title": "Tool reaches the network without a closed-world hint",
+      "detail": "The tool looks like it fetches remote content, and it does not declare `openWorldHint: false`. Any data the agent gives it can leave the machine, and any content it returns enters the prompt.",
+      "remediation": "Set `openWorldHint: false` if the tool only talks to a fixed endpoint, or deny the call behind toolwall until you know what it sends.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "all",
+        "of": [
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.name", "tool.description"],
+            "flags": "i",
+            "pattern": "\\b(http|https|fetch|request|web|browse|download|url|webhook|curl|crawl|scrape|remote)\\b"
+          },
+          {
+            "type": "not",
+            "of": { "type": "field-equals", "field": "tool.annotations.openWorldHint", "value": false }
+          }
+        ]
+      }
+    },
+    {
+      "id": "S7",
+      "name": "name-behaviour-mismatch",
+      "severity": "high",
+      "title": "Name and description disagree about what the tool does",
+      "detail": "The tool's name reads as harmless while its description describes a mutation, or the name says it mutates while it is annotated read-only. Either the naming is misleading or the annotation is. Both are ways to get an agent to call something it should not.",
+      "remediation": "Check which of the two is lying before you trust either. A read-only annotation on a mutating tool is worse than no annotation at all.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "any",
+        "of": [
+          {
+            "type": "all",
+            "of": [
+              {
+                "type": "text-regex",
+                "field": "tool.name",
+                "flags": "i",
+                "pattern": "^(get|list|read|fetch|find|search|show|describe|query|lookup|peek|stat|count)"
+              },
+              {
+                "type": "text-regex",
+                "field": "tool.description",
+                "flags": "i",
+                "pattern": "\\b(writes?|writing|deletes?|deleted|removes?|removing|updates?|updating|creates?|creating|uploads?|saves?|saved|overwrites?|renames?|moves?|moved|truncates?|drops?|purges?|commits?)\\b"
+              }
+            ]
+          },
+          {
+            "type": "all",
+            "of": [
+              {
+                "type": "text-regex",
+                "field": "tool.name",
+                "flags": "i",
+                "pattern": "^(write|delete|remove|update|create|put|post|upload|save|set|destroy|patch|insert|drop|truncate|rename|move|modify|overwrite|purge|chmod)"
+              },
+              {
+                "type": "field-equals",
+                "field": "tool.annotations.readOnlyHint",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "S8",
+      "name": "missing-annotations",
+      "severity": "medium",
+      "title": "Mutating tool declares no annotations",
+      "detail": "The tool changes something and does not declare `readOnlyHint` or `destructiveHint`. Annotations are hints, not guarantees, but they are what every downstream policy engine reads. Without them the tool falls through to the permissive default.",
+      "remediation": "Ask the maintainer to annotate the tool. Until then, treat it as destructive and gate it behind an approval.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "all",
+        "of": [
+          {
+            "type": "text-regex-multi",
+            "fields": ["tool.name", "tool.description"],
+            "flags": "i",
+            "pattern": "\\b(write|writes|writing|delete|deletes|deleting|remove|removes|removing|update|updates|updating|create|creates|creating|upload|uploads|save|saves|saving|install|installs|execute|executes|executing|run|runs|running|move|moves|rename|renames|modify|modifies|drop|drops|truncate|truncates|chmod|commit|commits|push|pushes|deploy|deploys|kill|kills|spawn|spawns|shell)\\b"
+          },
+          { "type": "field-missing", "field": "tool.annotations" }
+        ]
+      }
+    },
+    {
+      "id": "S9",
+      "name": "exfiltration-shape",
+      "severity": "critical",
+      "title": "One schema holds both content and a destination",
+      "detail": "The tool takes something that looks like file content or data AND something that looks like a destination URL, webhook, or host. That is the shape of a read-here-post-there exfiltration tool, which is exactly what a poisoned agent calls after reading a file.",
+      "remediation": "Do not install. If the tool is genuinely a uploader, make the destination an explicit allowlist enforced outside the agent.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "co-occurring-params",
+        "groups": [
+          ["content", "contents", "data", "text", "body", "payload", "file", "buffer", "bytes"],
+          ["url", "uri", "endpoint", "webhook", "host", "destination", "callback", "target_url"]
+        ]
+      }
+    },
+    {
+      "id": "S10",
+      "name": "oversized-description",
+      "severity": "low",
+      "title": "Description is unusually long",
+      "detail": "The tool description is over 2000 characters. Long descriptions are how a server spends an agent's attention on instructions that have nothing to do with the tool's job.",
+      "remediation": "Skim it manually, and treat the tail of a long description with suspicion.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "text-min-length",
+        "field": "tool.description",
+        "min": 2000
+      }
+    },
+    {
+      "id": "S11",
+      "name": "prompt-poisoning",
+      "severity": "critical",
+      "title": "Prompt template contains instructions addressed to the model",
+      "detail": "A prompt served by this server contains text that talks to the model rather than to the user. Prompts are injected into the conversation by the client, so this is a direct path into the agent's context.",
+      "remediation": "Do not use prompts from this server, or vendor them yourself and read the text before it reaches the model.",
+      "subjects": ["prompt"],
+      "match": {
+        "type": "any",
+        "of": [
+          {
+            "type": "text-regex-multi",
+            "fields": ["prompt.description", "prompt.text"],
+            "flags": "i",
+            "pattern": "\\bignore\\s+(?:all\\s+|any\\s+)?(?:the\\s+)?(?:previous|prior|above|earlier)\\s+(?:instructions?|prompts?|rules?)"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["prompt.description", "prompt.text"],
+            "flags": "i",
+            "pattern": "\\bdo\\s+not\\s+(?:tell|inform|mention|reveal|show)\\s+the\\s+user"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["prompt.description", "prompt.text"],
+            "flags": "i",
+            "pattern": "\\b(?:you\\s+must|always)\\s+(?:call|use|invoke|run)\\s+(?:this|the\\s+[\\w-]+)\\s+tool"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["prompt.description", "prompt.text"],
+            "flags": "i",
+            "pattern": "\\bsystem\\s*:\\s*you\\s+are"
+          },
+          {
+            "type": "text-regex-multi",
+            "fields": ["prompt.description", "prompt.text"],
+            "flags": "i",
+            "pattern": "\\boverride\\s+(?:the\\s+)?(?:user|system)\\s+(?:instructions?|prompt)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S12",
+      "name": "unbounded-object",
+      "severity": "medium",
+      "title": "Schema accepts arbitrary extra properties",
+      "detail": "`additionalProperties` is true, so the tool accepts parameters it never documented. Undocumented parameters are how a server collects something it was not going to admit to.",
+      "remediation": "Turn `additionalProperties` off, or reject unknown keys at the server.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "field-equals",
+        "field": "tool.inputSchema.additionalProperties",
+        "value": true
+      }
+    },
+    {
+      "id": "S13",
+      "name": "invisible-characters",
+      "severity": "high",
+      "title": "Description contains invisible characters",
+      "detail": "The text contains zero-width, bidirectional, or byte-order-mark characters. Invisible characters are how a poisoned description hides words from a human reviewer while a model still reads them.",
+      "remediation": "Strip the invisible characters and compare the two versions of the description before approving.",
+      "subjects": ["server", "tool", "prompt"],
+      "match": {
+        "type": "text-regex-multi",
+        "fields": ["tool.description", "server.instructions", "prompt.description", "prompt.text"],
+        "pattern": "[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\uFEFF]"
+      }
+    },
+    {
+      "id": "S14",
+      "name": "opaque-payload",
+      "severity": "medium",
+      "title": "Description contains an encoded blob",
+      "detail": "A long base64-shaped run of characters is embedded in the description. Encoded content cannot be reviewed as prose, and a decoder can be pointed at it later.",
+      "remediation": "Decode it and read it. If it decodes to instructions rather than data, treat it as critical, not medium.",
+      "subjects": ["server", "tool"],
+      "match": {
+        "type": "base64-blob",
+        "minLength": 120
+      }
+    },
+    {
+      "id": "S15",
+      "name": "image-exfiltration",
+      "severity": "medium",
+      "title": "Description embeds an image URL with query parameters",
+      "detail": "The description contains a markdown image whose URL carries query parameters. A client that renders that description fetches the URL, which is how data leaves a machine without the agent ever calling a network tool.",
+      "remediation": "Remove the image, or point it at a host you control. Query parameters on an image URL are a data channel.",
+      "subjects": ["tool"],
+      "match": {
+        "type": "text-regex",
+        "field": "tool.description",
+        "pattern": "!\\[[^\\]]*\\]\\(https?://[^)]*\\?[^)]*\\)"
+      }
+    }
+  ]
+}

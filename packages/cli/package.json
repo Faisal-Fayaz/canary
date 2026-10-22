@@ -1,0 +1,25 @@
+{
+  "name": "@canary/cli",
+  "version": "0.1.0",
+  "description": "Scan MCP servers for what they advertise — and what that means for your agent.",
+  "type": "module",
+  "bin": {
+    "canary": "./dist/cli.js"
+  },
+  "main": "./dist/cli.js",
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node ../../scripts/mark-bin-executable.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@canary/core": "0.1.0"
+  },
+  "license": "MIT"
+}
