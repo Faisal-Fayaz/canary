@@ -333,6 +333,13 @@ Tool names are emitted in every form agents use — bare (`read_file`),
 Claude Code style (`mcp__server__read_file`), and `server__read_file` — so the
 policy works without editing.
 
+**One nuance:** `ask` is not weaker than `deny`. Without a policy, toolwall
+fails closed — a call that matches no rule is *denied*, so the tool can never
+be used at all. A canary rule of `ask` means a human approves each call,
+which is what you want for a tool that is dangerous but legitimate. Canary
+reserves `deny` for the things that should never happen: reading a credential
+file, reading outside the root, posting content to a destination.
+
 **This is tested against the real firewall.** `test/policy.test.ts` loads the
 generated policy into toolwall's actual policy engine and asserts the
 decisions: the credential read is denied, and the tool that lies about being
