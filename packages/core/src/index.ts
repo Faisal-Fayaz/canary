@@ -33,6 +33,8 @@ export {
 export { resolveField, PATH_PARAM_NAMES } from "./fields.js";
 export { bundledRuleDir } from "./rules-path.js";
 export { toSarif } from "./sarif.js";
+export { generatePolicy, describePolicy, unexpressibleFindings, toolPatterns } from "./policy.js";
+export type { ToolwallPolicy, ToolwallRule, PolicyEffect } from "./policy.js";
 export { evaluateDynamic, dynamicRuleList } from "./dynamic.js";
 export { probeTools } from "./probe/index.js";
 export { detectSandbox, planSandbox } from "./probe/sandbox.js";

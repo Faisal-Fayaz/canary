@@ -1,6 +1,6 @@
 {
   "name": "@canary/core",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Scan MCP servers for what they advertise — and what that means for your agent.",
   "type": "module",
   "main": "./dist/index.js",

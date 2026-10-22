@@ -16,11 +16,14 @@ import {
 	SEVERITIES,
 	buildLock,
 	bundledRuleDir,
+	describePolicy,
+	generatePolicy,
 	hashSurface,
 	loadRuleDirectory,
 	scan,
 	severityRank,
 	toSarif,
+	unexpressibleFindings,
 	type Finding,
 	type LoadedRule,
 	type Report,
@@ -45,6 +48,7 @@ USAGE
   canary scan [options] --url <url>               scan a remote server (v0.4+)
   canary verify --lock <file> -- <server command>  check a server against an approved hash
   canary rules [--rules <dir>]                     list the rules that will be applied
+  canary policy --report <file> [--out <file>]      generate a toolwall policy from a report
   canary explain <finding-id> --report <file>      explain one finding
 
 SCAN OPTIONS
@@ -94,6 +98,9 @@ function parse(argv: string[]): Options {
 			"no-prompts": { type: "boolean" },
 			probe: { type: "boolean" },
 			"probe-network": { type: "boolean" },
+			"policy-out": { type: "string" },
+			"server-wide": { type: "boolean" },
+			server: { type: "string" },
 			quiet: { type: "boolean", short: "q" },
 			help: { type: "boolean", short: "h" },
 			version: { type: "boolean" },
@@ -137,11 +144,56 @@ function targetFrom(positionals: string[], url: string | undefined): ScanTarget 
 		fail("no server command given; pass one after `--`, e.g. `canary scan -- node server.mjs`");
 	}
 
-	const [first, ...rest] = positionals as [string, ...string[]];
+	// A single quoted string is split the way a shell would split it, so
+	// `canary scan "npx -y some-server"` works. This is what a GitHub
+	// Action's `server-command` input gives you.
+	const parts =
+		positionals.length === 1 && positionals[0]!.includes(" ")
+			? splitCommand(positionals[0]!)
+			: positionals;
+
+	const [first, ...rest] = parts as [string, ...string[]];
 	if (/\.(mjs|cjs|js)$/.test(first)) {
 		return { command: process.execPath, args: [first, ...rest] };
 	}
 	return { command: first, args: rest };
+}
+
+/**
+ * Split a command string into tokens, honouring quotes.
+ *
+ * Not a shell: no expansion, no substitution, no operators. Just enough to
+ * turn `npx -y "some package"` into three tokens.
+ */
+export function splitCommand(input: string): string[] {
+	const tokens: string[] = [];
+	let current = "";
+	let quote: '"' | "'" | undefined;
+	let started = false;
+
+	for (const char of input) {
+		if (quote) {
+			if (char === quote) quote = undefined;
+			else current += char;
+			continue;
+		}
+		if (char === '"' || char === "'") {
+			quote = char;
+			started = true;
+			continue;
+		}
+		if (/\s/.test(char)) {
+			if (started) tokens.push(current);
+			current = "";
+			started = false;
+			continue;
+		}
+		current += char;
+		started = true;
+	}
+
+	if (started) tokens.push(current);
+	return tokens;
 }
 
 function envFrom(entries: string[]): Record<string, string> | undefined {
@@ -215,6 +267,17 @@ async function cmdScan(options: Options): Promise<number> {
 		const lock = buildLock(result.surface, hashes, result.report.generatedAt);
 		writeFileSync(join(dir, "canary.lock"), `${JSON.stringify(lock, null, 2)}\n`);
 		process.stderr.write(`canary: wrote report.json, report.md and canary.lock to ${dir}\n`);
+	}
+
+	// The policy is the handoff to toolwall: the same findings, expressed as
+	// something that can be enforced rather than merely read.
+	const policyOut = str(values["policy-out"]);
+	if (policyOut) {
+		const policy = generatePolicy(result.report, { includeServerWide: true });
+		writeFileSync(policyOut, `${JSON.stringify(policy, null, 2)}\n`);
+		process.stderr.write(
+			`canary: wrote ${policy.rules.length} toolwall rule(s) to ${policyOut}\n`,
+		);
 	}
 
 	const worst = result.report.findings.reduce<Severity | undefined>(
@@ -316,6 +379,44 @@ function cmdExplain(options: Options): number {
 	return EXIT_OK;
 }
 
+function cmdPolicy(options: Options): number {
+	const { values } = options;
+	const reportPath = str(values.report);
+	if (!reportPath) fail("policy requires --report <file>");
+	if (!existsSync(reportPath)) fail(`report not found: ${reportPath}`);
+
+	const report = JSON.parse(readFileSync(reportPath, "utf8")) as Report;
+	const policy = generatePolicy(report, {
+		serverName: str(values.server),
+		includeServerWide: values["server-wide"] === true,
+	});
+
+	const json = `${JSON.stringify(policy, null, 2)}\n`;
+
+	const out = str(values.out);
+	if (out) {
+		writeFileSync(out, json);
+		process.stderr.write(`canary: wrote ${policy.rules.length} rule(s) to ${out}\n`);
+	} else {
+		process.stdout.write(json);
+	}
+
+	process.stderr.write(
+		`canary: ${describePolicy(policy)}. Drop this into .firewall/policy.json and run ` +
+			"`toolwall serve` to enforce it.\n",
+	);
+
+	const leftovers = unexpressibleFindings(report);
+	if (leftovers.length > 0) {
+		process.stderr.write(
+			`canary: ${leftovers.length} finding(s) could not be expressed as a policy rule: ` +
+				`${[...new Set(leftovers.map((f) => f.ruleId))].join(", ")}\n`,
+		);
+	}
+
+	return EXIT_OK;
+}
+
 async function main(): Promise<number> {
 	const argv = process.argv.slice(2);
 	const options = parse(argv);
@@ -335,6 +436,8 @@ async function main(): Promise<number> {
 			return cmdScan({ values: options.values, positionals: rest });
 		case "verify":
 			return cmdVerify({ values: options.values, positionals: rest });
+		case "policy":
+			return cmdPolicy({ values: options.values, positionals: rest });
 		case "rules":
 			cmdRules({ values: options.values, positionals: rest });
 			return EXIT_OK;

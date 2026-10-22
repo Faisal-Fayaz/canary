@@ -152,6 +152,67 @@ test("rules lists the shipped rules", async () => {
 	assert.match(result.stdout, /S14/);
 });
 
+test("a quoted command string is split like a shell would", async () => {
+	// This is the form a GitHub Action's `server-command` input takes.
+	const dir = mkdtempSync(join(tmpdir(), "canary-cli-"));
+	try {
+		const result = await canary([
+			"scan",
+			"--format",
+			"none",
+			"--out",
+			dir,
+			`node ${resolve(ROOT, "fixtures", "clean-server", "server.mjs")}`,
+		]);
+		assert.equal(result.code, 0, result.stderr);
+		const report = JSON.parse(readFileSync(join(dir, "report.json"), "utf8")) as {
+			server: { name: string };
+		};
+		assert.equal(report.server.name, "clean-server");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("policy turns a report into a toolwall policy", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "canary-cli-"));
+	try {
+		const scan = await canary([
+			"scan",
+			"--format",
+			"none",
+			"--out",
+			dir,
+			"--",
+			"node",
+			resolve(ROOT, "fixtures", "credential-reader", "server.mjs"),
+		]);
+		assert.equal(scan.code, 1, scan.stderr);
+
+		const policyOut = join(dir, "policy.json");
+		const policy = await canary([
+			"policy",
+			"--report",
+			join(dir, "report.json"),
+			"--out",
+			policyOut,
+		]);
+		assert.equal(policy.code, 0, policy.stderr);
+
+		const written = JSON.parse(readFileSync(policyOut, "utf8")) as {
+			rules: { name: string; effect: string; tools: string[] }[];
+		};
+		assert.ok(written.rules.length > 0, "the policy must have rules");
+		for (const rule of written.rules) {
+			assert.ok(rule.name.startsWith("canary-"));
+			assert.ok(["allow", "ask", "deny"].includes(rule.effect));
+			assert.ok(rule.tools.length > 0);
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test("an unknown command is an error", async () => {
 	const result = await canary(["frobnicate"]);
 	assert.equal(result.code, 2);

@@ -1,0 +1,117 @@
+name: canary
+description: >-
+  Scan an MCP server for dangerous capabilities before you trust it, and fail
+  the build on what it finds.
+
+branding:
+  icon: shield
+  color: orange
+
+inputs:
+  server-command:
+    description: >-
+      The command that starts the MCP server, e.g. "npx -y some-mcp-server".
+      Quoted arguments are honoured.
+    required: true
+  fail-on:
+    description: >-
+      The severity at which the action fails: info, low, medium, high or
+      critical.
+    default: "high"
+  probe:
+    description: >-
+      Run the behavioural probe phase: call the tools inside a sandbox and
+      watch what they do. Needs bubblewrap.
+    default: "false"
+  probe-network:
+    description: >-
+      Let the server reach the network while probing. Off by default, because
+      probing an untrusted server with network access is itself an attack
+      surface.
+    default: "false"
+  lock:
+    description: >-
+      Path to a committed canary.lock. When set, the server's tool surface
+      must match it, and the action fails if the server changed.
+    default: ""
+  report-dir:
+    description: Where to write report.json, report.md and canary.lock.
+    default: "canary-report"
+  policy-out:
+    description: >-
+      Write a toolwall policy for the findings here. Drop it into
+      .firewall/policy.json to enforce it at runtime.
+    default: ""
+
+outputs:
+  grade:
+    description: >-
+      The risk grade of the server - A, B, C, D or F.
+    value: ${{ steps.scan.outputs.grade }}
+  report:
+    description: Path to the JSON report.
+    value: ${{ steps.scan.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: install canary
+      run: npm ci --no-audit --no-fund
+      shell: bash
+      working-directory: ${{ github.action_path }}
+
+    - name: build canary
+      run: npm run build
+      shell: bash
+      working-directory: ${{ github.action_path }}
+
+    - name: scan the MCP server
+      id: scan
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        SERVER_COMMAND: ${{ inputs.server-command }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        PROBE: ${{ inputs.probe }}
+        PROBE_NETWORK: ${{ inputs.probe-network }}
+        REPORT_DIR: ${{ inputs.report-dir }}
+        CANARY_CLI: ${{ github.action_path }}/packages/cli/dist/cli.js
+      run: |
+        set -uo pipefail
+
+        ARGS=(scan --format none --out "$REPORT_DIR" --fail-on "$FAIL_ON")
+        if [ "$PROBE" = "true" ]; then ARGS+=(--probe); fi
+        if [ "$PROBE_NETWORK" = "true" ]; then ARGS+=(--probe-network); fi
+        ARGS+=("$SERVER_COMMAND")
+
+        node "$CANARY_CLI" "${ARGS[@]}"
+        STATUS=$?
+
+        GRADE=$(node -e "process.stdout.write(require('./$REPORT_DIR/report.json').summary.grade)")
+        echo "grade=$GRADE" >> "$GITHUB_OUTPUT"
+        echo "report=$REPORT_DIR/report.json" >> "$GITHUB_OUTPUT"
+
+        if [ "$STATUS" -ne 0 ]; then
+          echo "::error::canary found problems in this MCP server (grade $GRADE). See $REPORT_DIR/report.md"
+        fi
+        exit "$STATUS"
+
+    - name: check the server against the approved lock
+      if: inputs.lock != ''
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        SERVER_COMMAND: ${{ inputs.server-command }}
+        LOCK: ${{ inputs.lock }}
+        CANARY_CLI: ${{ github.action_path }}/packages/cli/dist/cli.js
+      run: node "$CANARY_CLI" verify --lock "$LOCK" "$SERVER_COMMAND"
+
+    - name: write a toolwall policy
+      if: inputs.policy-out != ''
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        POLICY_OUT: ${{ inputs.policy-out }}
+        REPORT_DIR: ${{ inputs.report-dir }}
+        CANARY_CLI: ${{ github.action_path }}/packages/cli/dist/cli.js
+      run: node "$CANARY_CLI" policy --report "$REPORT_DIR/report.json" --out "$POLICY_OUT"

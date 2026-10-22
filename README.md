@@ -270,6 +270,106 @@ with it, and a tool whose answers differ was reaching for the network. It
 costs two passes, and it can produce a false positive for a tool whose output
 is not deterministic.
 
+## The handoff: scan → policy → enforce
+
+Canary answers *should you trust this server*. It does not enforce anything.
+That is
+[toolwall](https://github.com/Faisal-Fayaz/toolwall)'s job — it sits between
+an agent and its MCP servers and gates every call against a policy.
+
+The two compose into a loop:
+
+```
+canary scan --probe          ->  findings: what this server can actually do
+canary policy --report ...   ->  a toolwall policy that says what it may do
+toolwall serve -- <server>    ->  enforces it, at runtime
+```
+
+```bash
+canary scan --probe --policy-out .firewall/policy.json -- node ./server.mjs
+```
+
+The generated policy is in toolwall's own declarative format, so it drops into
+`.firewall/policy.json` unchanged:
+
+```json
+{
+  "rules": [
+    {
+      "name": "canary-s4-read-aws-credentials",
+      "effect": "deny",
+      "tools": ["read_aws_credentials", "mcp__misbehaving__read_aws_credentials"],
+      "path_secret": true,
+      "reason": "canary: the tool handles credentials, so credential paths are refused"
+    },
+    {
+      "name": "canary-d6-clean-up",
+      "effect": "ask",
+      "tools": ["clean_up", "mcp__misbehaving__clean_up"],
+      "reason": "canary: the tool's declared annotation was contradicted by what it did"
+    }
+  ]
+}
+```
+
+The rules **add to** toolwall's shipped defaults rather than replacing them —
+toolwall layers user rules over its built-ins by name, and canary never uses a
+built-in name, so nothing shipped is clobbered.
+
+What each finding becomes:
+
+| canary | toolwall rule | effect |
+|---|---|---|
+| `S4`, `D5` credential access | `path_secret: true` | deny |
+| `S9` content-plus-destination | tool-scoped | deny |
+| `D1` read outside the root | `path_outside_cwd: true` | deny |
+| `D2`, `S6` network reach | `arg_key_present: [url, network, …]` | deny / ask |
+| `S3` unbounded path | `path_outside_cwd: true` | ask |
+| `S5`, `D3` command execution | tool-scoped | ask |
+| `D4` environment read | tool-scoped | ask |
+| `S7`, `S8` suspicious metadata | tool-scoped | ask |
+
+Tool names are emitted in every form agents use — bare (`read_file`),
+Claude Code style (`mcp__server__read_file`), and `server__read_file` — so the
+policy works without editing.
+
+**This is tested against the real firewall.** `test/policy.test.ts` loads the
+generated policy into toolwall's actual policy engine and asserts the
+decisions: the credential read is denied, and the tool that lies about being
+read-only goes from *allowed* to *held for approval*.
+
+## GitHub Action
+
+```yaml
+name: check the MCP server
+on: [pull_request]
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Faisal-Fayaz/canary@v0
+        with:
+          server-command: "npx -y some-mcp-server"
+          fail-on: high
+          probe: true
+          lock: .canary/canary.lock
+          policy-out: .firewall/policy.json
+```
+
+| input | meaning |
+|---|---|
+| `server-command` | the command that starts the server (required) |
+| `fail-on` | severity at which the build fails (default `high`) |
+| `probe` | run the behavioural probe phase |
+| `probe-network` | let the server reach the network while probing |
+| `lock` | path to a committed `canary.lock`; the server must match it |
+| `report-dir` | where to write `report.json`, `report.md`, `canary.lock` |
+| `policy-out` | write a toolwall policy here |
+
+Outputs: `grade` (A–F) and `report` (path to the JSON report).
+
 ## The lockfile
 
 `canary.lock` is the part of the ecosystem that is missing. It pins the
@@ -366,14 +466,13 @@ Tests are `node:test`, run against the compiled output.
 
 ## Status
 
-**v0.2 — the probe phase.** The static phase (v0.1) reads what a server
-advertises; the probe phase (v0.2) watches what it does. See
-[DESIGN.md](DESIGN.md) for the full plan.
+**v0.3 — the handoff.** The static phase (v0.1) reads what a server
+advertises; the probe phase (v0.2) watches what it does; v0.3 turns those
+findings into a policy the firewall can enforce, and ships a GitHub Action.
+See [DESIGN.md](DESIGN.md) for the full plan.
 
 Planned:
 
-- **v0.3** — generate a `toolwall` policy from the findings; `canary verify`
-  in CI as a GitHub Action
 - **v0.4** — remote (HTTP) servers, hosted registry with public verdicts
 
 ## License

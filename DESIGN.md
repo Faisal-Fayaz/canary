@@ -6,8 +6,9 @@
 ## Status
 
 **v0.1 — static phase: DONE.** See [README.md](README.md) for usage.
-**v0.2 — probe phase: DONE.** 56 tests, 15 static rules, 6 dynamic rules,
-8 fixtures, SARIF output.
+**v0.2 — probe phase: DONE.**
+**v0.3 — policy handoff: DONE.** 66 tests, 15 static rules, 6 dynamic rules,
+8 fixtures, SARIF output, a toolwall policy generator, and a GitHub Action.
 
 The rest of this document is the plan for what comes next.
 
@@ -171,9 +172,9 @@ lockfile the ecosystem is missing.
 
 ### `toolwall.policy.json` — the enforcement handoff
 
-Emitted in toolwall's existing declarative format, so it drops into
-`.firewall/policy.json` unchanged. Uses the same constraint vocabulary
-toolwall already implements:
+**Implemented in v0.3.** Emitted in toolwall's existing declarative format, so
+it drops into `.firewall/policy.json` unchanged. Uses the same constraint
+vocabulary toolwall already implements:
 
 ```json
 {
@@ -195,7 +196,12 @@ toolwall already implements:
 ```
 
 The scan → policy → enforce loop is the product. Two projects compose into one
-story.
+story. The generated rules are namespaced (`canary-*`) so they never collide
+with toolwall's built-in rule names — toolwall layers user rules over built-ins
+BY NAME, so a collision would silently replace a shipped rule.
+
+`test/policy.test.ts` loads the generated policy into toolwall's real engine
+and asserts the decisions.
 
 ## CLI surface
 
