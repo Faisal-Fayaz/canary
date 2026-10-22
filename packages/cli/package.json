@@ -1,25 +1,53 @@
 {
-  "name": "@canary/cli",
-  "version": "0.3.0",
-  "description": "Scan MCP servers for what they advertise — and what that means for your agent.",
+  "name": "mcp-canary",
+  "version": "0.4.0",
+  "description": "Scan an MCP server for what it advertises, what it does, and what it should be allowed to do.",
   "type": "module",
   "bin": {
     "canary": "./dist/cli.js"
   },
   "main": "./dist/cli.js",
+  "types": "./dist/cli.d.ts",
   "files": [
-    "dist/**/*.js",
-    "dist/**/*.d.ts"
+    "dist/cli.js",
+    "dist/cli.d.ts",
+    "rules/*.json",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node ../../scripts/mark-bin-executable.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "build": "tsc -p tsconfig.json --emitDeclarationOnly && node ../../scripts/bundle.mjs && node ../../scripts/mark-bin-executable.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "npm run build"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.1"
+  },
+  "devDependencies": {
     "@canary/core": "^0.3.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "security",
+    "scanner",
+    "supply-chain",
+    "prompt-injection",
+    "sandbox"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Faisal-Fayaz/canary.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Faisal-Fayaz/canary/issues"
+  },
+  "homepage": "https://github.com/Faisal-Fayaz/canary#readme",
+  "publishConfig": {
+    "access": "public"
+  }
 }

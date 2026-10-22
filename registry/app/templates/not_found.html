@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}Not found — canary verdicts{% endblock %}
+
+{% block description %}No canary verdict with that id.{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <h1>Nothing here</h1>
+  <p class="lede">
+    No verdict with the id <code class="mono">{{ verdict_id | cell }}</code>.
+    Ids are unguessable, so a mistyped one is the usual explanation.
+  </p>
+  <p class="hero-actions">
+    <a class="button" href="/">Back to the registry</a>
+  </p>
+</section>
+{% endblock %}

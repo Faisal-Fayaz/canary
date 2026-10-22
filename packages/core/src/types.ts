@@ -140,8 +140,12 @@ export interface ScanTarget {
 	args?: string[];
 	cwd?: string;
 	env?: Record<string, string>;
-	/** Remote endpoint. Unsupported in v0.1. */
+	/** Remote endpoint. */
 	url?: string;
+	/** Which remote transport to use. Inferred from the URL when omitted. */
+	transport?: "stdio" | "http" | "sse";
+	/** Extra headers for a remote server, e.g. an Authorization header. */
+	headers?: Record<string, string>;
 }
 
 export interface Report {

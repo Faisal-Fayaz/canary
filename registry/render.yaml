@@ -1,0 +1,26 @@
+services:
+  # canary verdicts registry — a Python web service on a persistent disk.
+  #
+  # The disk matters: SQLite is the database, and a registry that forgets
+  # every verdict when the service restarts is not a registry. Render's
+  # free plan has no persistent disk, so this blueprint assumes a paid
+  # instance. On the free plan the data lives in the container's
+  # filesystem and does not survive a deploy.
+  - type: web
+    name: canary-registry
+    runtime: python
+    plan: starter
+    buildCommand: pip install -e .
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.4"
+      # Where the SQLite file lives. Must be on the mounted disk.
+      - key: CANARY_REGISTRY_DB
+        value: /var/data/registry.db
+    disk:
+      name: canary-registry-data
+      mountPath: /var/data
+      sizeGB: 1

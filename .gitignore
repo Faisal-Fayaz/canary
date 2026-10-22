@@ -15,3 +15,6 @@ __pycache__/
 
 .DS_Store
 *.log
+
+# generated at build time by scripts/bundle.mjs
+packages/cli/rules/

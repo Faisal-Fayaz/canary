@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * canary — scan an MCP server for what it advertises.
  *
@@ -19,6 +18,7 @@ import {
 	describePolicy,
 	generatePolicy,
 	hashSurface,
+	inferTransport,
 	loadRuleDirectory,
 	scan,
 	severityRank,
@@ -49,6 +49,7 @@ USAGE
   canary verify --lock <file> -- <server command>  check a server against an approved hash
   canary rules [--rules <dir>]                     list the rules that will be applied
   canary policy --report <file> [--out <file>]      generate a toolwall policy from a report
+  canary publish --report <file> --registry <url>    publish a verdict to a registry
   canary explain <finding-id> --report <file>      explain one finding
 
 SCAN OPTIONS
@@ -57,6 +58,9 @@ SCAN OPTIONS
   --out <dir>          write report.json, report.md and canary.lock here
   --fail-on <sev>      exit 1 at or above this severity   (default: high)
   --env KEY=VALUE      environment variable for the server (repeatable)
+  --url <url>           scan a remote server instead of a local one
+  --transport <kind>    http or sse for a remote server (inferred from the URL by default)
+  --header Key=Value    header for a remote server (repeatable), e.g. Authorization=Bearer ...
   --no-prompts         do not fetch prompt templates
   --timeout <ms>       server handshake timeout (default: 20000)
 
@@ -99,6 +103,10 @@ function parse(argv: string[]): Options {
 			probe: { type: "boolean" },
 			"probe-network": { type: "boolean" },
 			"policy-out": { type: "string" },
+			header: { type: "string", multiple: true },
+			registry: { type: "string" },
+			private: { type: "boolean" },
+			transport: { type: "string" },
 			"server-wide": { type: "boolean" },
 			server: { type: "string" },
 			quiet: { type: "boolean", short: "q" },
@@ -196,6 +204,18 @@ export function splitCommand(input: string): string[] {
 	return tokens;
 }
 
+/** Parse --header Key=Value pairs into a header object. */
+function headerArgs(entries: string[]): Record<string, string> | undefined {
+	if (entries.length === 0) return undefined;
+	const headers: Record<string, string> = {};
+	for (const entry of entries) {
+		const eq = entry.indexOf("=");
+		if (eq <= 0) fail(`--header expects Key=Value, got "${entry}"`);
+		headers[entry.slice(0, eq)] = entry.slice(eq + 1);
+	}
+	return headers;
+}
+
 function envFrom(entries: string[]): Record<string, string> | undefined {
 	if (entries.length === 0) return undefined;
 	const env: Record<string, string> = {};
@@ -212,8 +232,14 @@ async function cmdScan(options: Options): Promise<number> {
 
 	const target = targetFrom(positionals, str(values.url));
 	if (target.url) {
-		fail("remote servers are not supported in v0.1; stdio only");
+		const chosen = str(values.transport);
+		if (chosen !== undefined && !["http", "sse"].includes(chosen)) {
+			fail(`--transport must be http or sse, got "${chosen}"`);
+		}
+		target.transport = (chosen as "http" | "sse") ?? inferTransport(target.url);
 	}
+	const headers = headerArgs(strList(values.header));
+	if (headers) target.headers = headers;
 
 	const rules = loadRules(strList(values.rules));
 	const format = (str(values.format) ?? "markdown").toLowerCase();
@@ -417,6 +443,63 @@ function cmdPolicy(options: Options): number {
 	return EXIT_OK;
 }
 
+/**
+ * Publish a verdict to a registry.
+ *
+ * The registry is a public record of what a server does, so that the next
+ * person to consider installing it can look it up first.
+ */
+async function cmdPublish(options: Options): Promise<number> {
+	const { values } = options;
+	const reportPath = str(values.report);
+	if (!reportPath) fail("publish requires --report <file>");
+	if (!existsSync(reportPath)) fail(`report not found: ${reportPath}`);
+
+	const registry = str(values.registry) ?? process.env.CANARY_REGISTRY_URL;
+	if (!registry) {
+		fail("no registry given: pass --registry <url> or set CANARY_REGISTRY_URL");
+	}
+
+	const report = JSON.parse(readFileSync(reportPath, "utf8")) as Report;
+	const body: Record<string, unknown> = { ...report };
+	if (values.private === true) body.private = true;
+
+	const url = `${registry.replace(/\/+$/, "")}/api/verdicts`;
+	let response: Response;
+	try {
+		response = await fetch(url, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+	} catch (err) {
+		fail(`could not reach the registry at ${url}: ${err instanceof Error ? err.message : String(err)}`);
+	}
+
+	const text = await response.text();
+	if (!response.ok) {
+		fail(`the registry refused the verdict (${response.status}): ${text.slice(0, 300)}`);
+	}
+
+	let payload: { id?: string; url?: string; grade?: string; duplicate?: boolean; previous_submissions?: number };
+	try {
+		payload = JSON.parse(text) as typeof payload;
+	} catch {
+		fail(`the registry returned something unreadable: ${text.slice(0, 200)}`);
+	}
+
+	if (!payload.id) fail("the registry did not return an id");
+
+	const verdictUrl = `${registry.replace(/\/+$/, "")}${payload.url ?? `/v/${payload.id}`}`;
+	process.stdout.write(`${verdictUrl}\n`);
+	process.stderr.write(
+		`canary: published a grade ${payload.grade ?? "?"} verdict` +
+			(payload.duplicate ? ` (already seen ${payload.previous_submissions ?? 1} time(s))` : "") +
+			"\n",
+	);
+	return EXIT_OK;
+}
+
 async function main(): Promise<number> {
 	const argv = process.argv.slice(2);
 	const options = parse(argv);
@@ -436,6 +519,8 @@ async function main(): Promise<number> {
 			return cmdScan({ values: options.values, positionals: rest });
 		case "verify":
 			return cmdVerify({ values: options.values, positionals: rest });
+		case "publish":
+			return cmdPublish({ values: options.values, positionals: rest });
 		case "policy":
 			return cmdPolicy({ values: options.values, positionals: rest });
 		case "rules":

@@ -20,7 +20,7 @@ export * from "./types.js";
 export * from "./rules.js";
 export { loadRuleSet, loadRuleDirectory } from "./loader.js";
 export { evaluateMatcher, evaluateRules } from "./engine.js";
-export { collectSurface } from "./manifest.js";
+export { collectSurface, inferTransport } from "./manifest.js";
 export { buildReport, renderMarkdown, summarize, CANARY_VERSION } from "./report.js";
 export {
 	buildLock,
@@ -95,7 +95,7 @@ export async function scan(target: ScanTarget, options: ScanOptions): Promise<Sc
 
 	let observations: ToolObservation[] | undefined;
 	let sandbox: SandboxKind | undefined;
-	let probeNotes: string[] | undefined;
+	const probeNotes: string[] = [];
 
 	if (options.probe && target.command) {
 		const result = await probeTools({
@@ -108,8 +108,13 @@ export async function scan(target: ScanTarget, options: ScanOptions): Promise<Sc
 		});
 		observations = result.observations;
 		sandbox = result.sandbox;
-		probeNotes = result.notes;
+		probeNotes.push(...result.notes);
 		findings.push(...evaluateDynamic(result.observations, surface.tools));
+	} else if (options.probe && target.url) {
+		probeNotes.push(
+			"the probe phase runs the server inside a sandbox, so it only works for local " +
+				"stdio servers. A remote server was scanned statically only.",
+		);
 	}
 
 	const report = buildReport({
@@ -119,7 +124,7 @@ export async function scan(target: ScanTarget, options: ScanOptions): Promise<Sc
 		hashes,
 		observations,
 		sandbox,
-		probeNotes,
+		probeNotes: probeNotes.length > 0 ? probeNotes : undefined,
 	});
 	return { report, markdown: renderMarkdown(report), surface };
 }

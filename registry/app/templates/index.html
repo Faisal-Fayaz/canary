@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}canary verdicts — MCP server risk registry{% endblock %}
+
+{% block description %}
+A public registry of canary verdicts for MCP servers. Look up any server's surface
+hash to see whether it has been scanned, and what was found.
+{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <h1>MCP server verdicts</h1>
+  <p class="lede">
+    Canary scans MCP servers for what they advertise and, when a sandbox is
+    available, for what their tools actually do. This registry keeps the
+    results, so the question
+    <em>&ldquo;has anyone scanned this server before?&rdquo;</em> has an answer
+    you can paste to somebody else.
+  </p>
+  <p class="hero-actions">
+    <a class="button" href="/api/verdicts">Read the API</a>
+    <a class="button button-quiet" href="/api/docs">API documentation</a>
+  </p>
+</section>
+
+<section class="panel">
+  <h2>What the grades mean</h2>
+  <p class="panel-note">
+    The grade comes from the worst finding in the report. A scan with no
+    findings is an A — which means <em>nothing was found</em>, not that the
+    server was proven safe.
+  </p>
+  <ul class="grades">
+    <li class="grade-card">
+      <span class="badge badge-a">A</span>
+      <span class="grade-text">No rule fired. Absence of evidence, not evidence of absence.</span>
+    </li>
+    <li class="grade-card">
+      <span class="badge badge-b">B</span>
+      <span class="grade-text">Only low or informational findings. Worth a glance, rarely a blocker.</span>
+    </li>
+    <li class="grade-card">
+      <span class="badge badge-c">C</span>
+      <span class="grade-text">Something medium was found. Read the findings before you install.</span>
+    </li>
+    <li class="grade-card">
+      <span class="badge badge-d">D</span>
+      <span class="grade-text">A high-severity finding. Do not install without understanding it.</span>
+    </li>
+    <li class="grade-card">
+      <span class="badge badge-f">F</span>
+      <span class="grade-text">A critical finding. The server did something the scanner considers disqualifying.</span>
+    </li>
+  </ul>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Recent verdicts</h2>
+    <span class="count">{{ total }} public verdict{% if total != 1 %}s{% endif %}</span>
+  </div>
+
+  {% if items %}
+  <div class="table-wrap">
+    <table class="verdict-table">
+      <thead>
+        <tr>
+          <th>Server</th>
+          <th>Version</th>
+          <th>Grade</th>
+          <th>Findings</th>
+          <th>Scanned</th>
+          <th class="right">Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td class="cell-name">
+            <a href="/v/{{ item.id }}">{{ item.server_name or "unknown server" }}</a>
+          </td>
+          <td class="mono dim">{{ item.server_version or "—" }}</td>
+          <td><span class="badge badge-{{ item.grade | lower }}">{{ item.grade }}</span></td>
+          <td class="counts">
+            {% if item.summary.critical %}<span class="count-chip sev-critical">{{ item.summary.critical }} crit</span>{% endif %}
+            {% if item.summary.high %}<span class="count-chip sev-high">{{ item.summary.high }} high</span>{% endif %}
+            {% if item.summary.medium %}<span class="count-chip sev-medium">{{ item.summary.medium }} med</span>{% endif %}
+            {% if item.summary.low %}<span class="count-chip sev-low">{{ item.summary.low }} low</span>{% endif %}
+            {% if item.summary.info %}<span class="count-chip sev-info">{{ item.summary.info }} info</span>{% endif %}
+            {% if not item.summary.total %}<span class="dim">none</span>{% endif %}
+          </td>
+          <td class="mono dim">{{ item.created_at[:10] }}</td>
+          <td class="right"><a class="link-arrow" href="/v/{{ item.id }}">view</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">
+    No public verdicts yet. Submit one with
+    <code>curl -X POST -d @report.json {{ "/api/verdicts" }}</code>.
+  </p>
+  {% endif %}
+</section>
+{% endblock %}

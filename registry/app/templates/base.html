@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}canary verdicts{% endblock %}</title>
+    <meta
+      name="description"
+      content="{% block description %}A public registry of canary verdicts for MCP servers: what each server advertises, what it did when its tools were called, and the grade that follows.{% endblock %}"
+    />
+    <link rel="stylesheet" href="/static/style.css" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-name">canary</span>
+          <span class="brand-sub">verdicts</span>
+        </a>
+        <nav class="site-nav">
+          <a href="/">registry</a>
+          <a href="/api/verdicts">api</a>
+          <a href="/api/docs">docs</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>
+          Verdicts are produced by
+          <strong>canary</strong>, the MCP server risk scanner, and stored verbatim
+          as submitted. A grade describes one scan of one server at one moment; it
+          is not a permanent judgement of the project.
+        </p>
+        <p class="footer-meta">
+          <a href="/api/verdicts">JSON API</a> &middot; <a href="/api/docs">OpenAPI docs</a>
+          &middot; <a href="/healthz">status</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

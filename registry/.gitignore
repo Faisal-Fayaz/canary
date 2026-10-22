@@ -1,0 +1,11 @@
+# The registry keeps verdicts in a local SQLite file.
+data/
+
+# Local development environment.
+.venv/
+
+# Python build noise.
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/

@@ -10,7 +10,9 @@
  */
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 import type {
 	JsonSchema,
@@ -86,6 +88,20 @@ function promptTextFrom(result: unknown): string | undefined {
 	return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
+/**
+ * Guess the transport from a URL.
+ *
+ * `/mcp` and the word "streamable" mean the modern streamable HTTP
+ * transport; anything else is assumed to be the older SSE one, which is what
+ * most hosted servers from before 2025 speak.
+ */
+export function inferTransport(url: string): "http" | "sse" {
+	const lower = url.toLowerCase();
+	if (lower.includes("streamable")) return "http";
+	if (lower.replace(/\/+$/, "").endsWith("/mcp")) return "http";
+	return "sse";
+}
+
 export interface CollectResult {
 	surface: Surface;
 	/** Captured stderr from the server, trimmed. */
@@ -99,7 +115,46 @@ export interface CollectOptions {
 }
 
 /**
- * Connect to a stdio MCP server and collect its surface.
+ * Build the transport for a target.
+ *
+ * A stdio server is spawned as a child process. A remote server is reached
+ * over streamable HTTP or the older SSE transport.
+ */
+async function createTransport(
+	target: ScanTarget,
+	notes: string[],
+): Promise<StdioClientTransport | StreamableHTTPClientTransport | SSEClientTransport> {
+	if (target.url) {
+		const transport = target.transport ?? inferTransport(target.url);
+		notes.push(`remote server over ${transport === "http" ? "streamable HTTP" : "SSE"}`);
+
+		const headers = { ...target.headers };
+		const requestInit: RequestInit | undefined =
+			Object.keys(headers).length > 0 ? { headers } : undefined;
+
+		if (transport === "http") {
+			return new StreamableHTTPClientTransport(new URL(target.url), {
+				requestInit,
+			});
+		}
+		return new SSEClientTransport(new URL(target.url), { requestInit });
+	}
+
+	if (!target.command) {
+		throw new Error("canary needs a server: a command for a stdio server, or --url for a remote one");
+	}
+
+	return new StdioClientTransport({
+		command: target.command,
+		args: target.args ?? [],
+		cwd: target.cwd,
+		env: target.env as Record<string, string> | undefined,
+		stderr: "pipe",
+	});
+}
+
+/**
+ * Connect to an MCP server and collect its surface.
  *
  * Throws only when the server cannot be reached at all. A server that
  * refuses to list prompts is a NOTE, not a failure — but it is never
@@ -109,26 +164,18 @@ export async function collectSurface(
 	target: ScanTarget,
 	options: CollectOptions = {},
 ): Promise<CollectResult> {
-	if (!target.command) {
-		throw new Error("canary v0.1 scans stdio servers only; pass a command");
-	}
-
 	const notes: string[] = [];
 	let stderr = "";
 
-	const transport = new StdioClientTransport({
-		command: target.command,
-		args: target.args ?? [],
-		cwd: target.cwd,
-		env: target.env as Record<string, string> | undefined,
-		stderr: "pipe",
-	});
+	const transport = await createTransport(target, notes);
 
-	transport.stderr?.on("data", (chunk: Buffer) => {
-		if (stderr.length < MAX_STDERR_BYTES) {
-			stderr += chunk.toString("utf8").slice(0, MAX_STDERR_BYTES - stderr.length);
-		}
-	});
+	if (transport instanceof StdioClientTransport) {
+		transport.stderr?.on("data", (chunk: Buffer) => {
+			if (stderr.length < MAX_STDERR_BYTES) {
+				stderr += chunk.toString("utf8").slice(0, MAX_STDERR_BYTES - stderr.length);
+			}
+		});
+	}
 
 	const client = new Client(
 		{ name: "canary", version: "0.1.0" },

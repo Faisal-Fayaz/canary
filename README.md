@@ -377,6 +377,34 @@ jobs:
 
 Outputs: `grade` (A–F) and `report` (path to the JSON report).
 
+## Remote servers
+
+```bash
+canary scan --url https://example.com/mcp            # streamable HTTP
+canary scan --url https://example.com/sse             # the older SSE transport
+canary scan --url https://example.com/mcp --header 'Authorization=Bearer …'
+```
+
+The transport is inferred from the URL (`/mcp` or "streamable" means HTTP,
+anything else means SSE) and can be forced with `--transport http|sse`.
+
+**A remote server is scanned statically only.** The probe phase runs the
+server inside a sandbox, and you cannot sandbox somebody else's HTTP
+endpoint. The report says so rather than pretending.
+
+## The verdicts registry
+
+Scans can be published to a registry, so the next person to consider a server
+can look up what it did:
+
+```bash
+canary publish --report ./out/report.json --registry https://<your-registry>
+# → https://<your-registry>/v/3el7abmahgjnc
+```
+
+The service is in [`registry/`](registry/) — FastAPI, SQLite, server-rendered
+HTML. See [docs/registry.md](docs/registry.md).
+
 ## The lockfile
 
 `canary.lock` is the part of the ecosystem that is missing. It pins the
@@ -473,14 +501,14 @@ Tests are `node:test`, run against the compiled output.
 
 ## Status
 
-**v0.3 — the handoff.** The static phase (v0.1) reads what a server
-advertises; the probe phase (v0.2) watches what it does; v0.3 turns those
-findings into a policy the firewall can enforce, and ships a GitHub Action.
-See [DESIGN.md](DESIGN.md) for the full plan.
+**v0.4 — remote servers and a verdicts registry.** The static phase (v0.1)
+reads what a server advertises; the probe phase (v0.2) watches what it does;
+v0.3 turns those findings into a policy the firewall enforces; v0.4 scans
+remote servers and can publish verdicts to a public registry.
+See [DESIGN.md](DESIGN.md) for the plan and [docs/launch.md](docs/launch.md)
+for the announcement.
 
-Planned:
-
-- **v0.4** — remote (HTTP) servers, hosted registry with public verdicts
+Publishing: see [docs/publishing.md](docs/publishing.md).
 
 ## License
 

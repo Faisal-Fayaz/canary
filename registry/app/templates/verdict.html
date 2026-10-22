@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}{{ server_name }} — canary verdict {{ grade }}{% endblock %}
+
+{% block description %}
+Canary verdict for {{ server_name }}: grade {{ grade }}, {{ summary.total }} finding{% if summary.total != 1 %}s{% endif %}.
+{% endblock %}
+
+{% block content %}
+<section class="verdict-head">
+  <div class="verdict-title">
+    <h1>{{ server_name | cell }}{% if server_version %} <span class="version">{{ server_version | cell }}</span>{% endif %}</h1>
+    <p class="mono dim small">
+      submitted {{ row.created_at }} &middot; verdict
+      <a class="mono" href="{{ api_url }}">{{ row.id }}</a>
+    </p>
+  </div>
+  <div class="verdict-grade">
+    <span class="badge badge-lg badge-{{ grade | lower }}">{{ grade }}</span>
+    <span class="dim small">{{ summary.total }} finding{% if summary.total != 1 %}s{% endif %}</span>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="summary-row">
+    <span class="count-chip sev-critical">{{ summary.critical }} critical</span>
+    <span class="count-chip sev-high">{{ summary.high }} high</span>
+    <span class="count-chip sev-medium">{{ summary.medium }} medium</span>
+    <span class="count-chip sev-low">{{ summary.low }} low</span>
+    <span class="count-chip sev-info">{{ summary.info }} info</span>
+  </div>
+  <dl class="facts">
+    <div><dt>Tools</dt><dd>{{ report.toolCount if report.toolCount is defined else row.tool_count }}</dd></div>
+    <div><dt>Surface hash</dt><dd class="mono">{{ row.surface_hash }}</dd></div>
+    <div><dt>Content hash</dt><dd class="mono">{{ row.content_hash }}</dd></div>
+    {% if sandbox %}<div><dt>Sandbox</dt><dd>{{ sandbox | cell }}</dd></div>{% endif %}
+    {% if report.generatedAt %}<div><dt>Scanned</dt><dd class="mono">{{ report.generatedAt }}</dd></div>{% endif %}
+    {% if report.version %}<div><dt>canary</dt><dd class="mono">{{ report.version }}</dd></div>{% endif %}
+  </dl>
+  <p class="panel-note">
+    Machine-readable: <a href="{{ api_url }}">{{ api_url }}</a>
+  </p>
+</section>
+
+<section class="panel">
+  <h2>Findings</h2>
+  {% if findings %}
+  <div class="table-wrap">
+    <table class="verdict-table">
+      <thead>
+        <tr>
+          <th>Severity</th>
+          <th>Rule</th>
+          <th>Tool</th>
+          <th>Title</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for finding in findings %}
+        <tr>
+          <td><span class="sev sev-{{ finding.severity | lower }}">{{ finding.severity | upper }}</span></td>
+          <td class="mono dim">{{ finding.ruleId | cell }}{% if finding.ruleName %} · {{ finding.ruleName | cell }}{% endif %}</td>
+          <td class="mono">{{ finding.subject.name | cell if finding.subject and finding.subject.name else "—" }}</td>
+          <td>{{ finding.title | cell }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="findings-detail">
+    {% for finding in findings %}
+    <article class="finding">
+      <h3>
+        <span class="sev sev-{{ finding.severity | lower }}">{{ finding.severity | upper }}</span>
+        {{ finding.title | cell }}
+      </h3>
+      <p class="finding-meta mono dim">
+        {{ finding.id | cell }}{% if finding.subject and finding.subject.name %}
+        · {{ finding.subject.kind | cell }} {{ finding.subject.name | cell }}{% endif %}
+      </p>
+      <p class="finding-detail">{{ finding.detail | clean }}</p>
+      {% if finding.remediation %}
+      <p class="finding-remediation"><strong>What to do:</strong> {{ finding.remediation | clean }}</p>
+      {% endif %}
+      {% if finding.matched and finding.matched.evidence %}
+      <p class="finding-evidence">
+        <span class="dim">matched</span>
+        <code>{{ finding.matched.evidence | clean }}</code>
+      </p>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">
+    No rule fired against the advertised surface. That is not a clean bill of
+    health: it means the static rules had nothing to match. A scan with
+    <code>--probe</code> says more.
+  </p>
+  {% endif %}
+</section>
+
+{% if observations %}
+<section class="panel">
+  <h2>Observed behaviour</h2>
+  <p class="panel-note">
+    What the tools did when they were called, inside the sandbox.
+    {% if sandbox %}Sandbox: <strong>{{ sandbox | cell }}</strong>.{% endif %}
+  </p>
+  <div class="table-wrap">
+    <table class="verdict-table">
+      <thead>
+        <tr>
+          <th>Tool</th>
+          <th>Probed</th>
+          <th>Capabilities</th>
+          <th>Evidence</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for observation in observations %}
+        <tr>
+          <td class="mono">{{ observation.tool | cell }}</td>
+          <td>
+            {% if observation.probed %}<span class="ok">yes</span>{% else %}<span class="dim">no</span>{% endif %}
+            {% if observation.error %}<span class="dim small">{{ observation.error | cell }}</span>{% endif %}
+          </td>
+          <td class="mono">
+            {% if observation.capabilities %}{{ observation.capabilities | join(", ") | cell }}{% else %}<span class="dim">—</span>{% endif %}
+          </td>
+          <td class="evidence-cell">
+            {% if observation.evidence %}
+            {% for capability, detail in observation.evidence.items() %}
+            <div><span class="mono dim">{{ capability | cell }}</span> {{ detail | cell }}</div>
+            {% endfor %}
+            {% else %}<span class="dim">—</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if notes or probe_notes %}
+<section class="panel">
+  <h2>Notes</h2>
+  {% if notes %}
+  <ul class="notes">
+    {% for note in notes %}<li>{{ note | clean }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if probe_notes %}
+  <ul class="notes">
+    {% for note in probe_notes %}<li>{{ note | clean }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>The report, verbatim</h2>
+  <p class="panel-note">
+    The JSON canary produced, stored as submitted. The same document is at
+    <a href="{{ api_url }}">{{ api_url }}</a>.
+  </p>
+  <pre class="json"><code>{{ json_snippet }}</code></pre>
+</section>
+{% endblock %}

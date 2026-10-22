@@ -7,8 +7,10 @@
 
 **v0.1 — static phase: DONE.** See [README.md](README.md) for usage.
 **v0.2 — probe phase: DONE.**
-**v0.3 — policy handoff: DONE.** 66 tests, 15 static rules, 6 dynamic rules,
-8 fixtures, SARIF output, a toolwall policy generator, and a GitHub Action.
+**v0.3 — policy handoff: DONE.**
+**v0.4 — remote servers and the verdicts registry: DONE.** 71 tests, 15 static rules,
+6 dynamic rules, 9 fixtures, SARIF output, a toolwall policy generator, a GitHub
+Action, HTTP and SSE transports, and a public registry.
 
 The rest of this document is the plan for what comes next.
 
