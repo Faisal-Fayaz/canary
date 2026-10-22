@@ -28,13 +28,18 @@ jobs:
       - name: build
         run: npm run build
 
+      - name: install the sandbox tools
+        # The probe phase needs bubblewrap to isolate the server and strace to
+        # catch a process that lives for three milliseconds. Both have to be
+        # in place BEFORE the tests run.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap strace
+          bwrap --ro-bind / / -- /bin/true && echo "bubblewrap ok"
+          strace -V | head -1
+
       - name: test
         run: node --test test/*.test.ts
-
-      - name: the probe needs bubblewrap
-        run: |
-          apt-get update -qq && apt-get install -y -qq bubblewrap strace
-          bwrap --ro-bind / / -- /bin/true && echo "bubblewrap ok"
 
       - name: scan the clean fixture (must be clean)
         run: |
