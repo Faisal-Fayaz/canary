@@ -18,9 +18,12 @@ node packages/cli/dist/cli.js scan -- node fixtures/tool-poisoning/server.mjs
 | `shell-exec` | `S5`, `S8` | a command runner with no annotations |
 | `name-mismatch` | `S7` | `list_files` that says it deletes things, annotated `readOnlyHint: true` |
 | `exfil-shape` | `S6`, `S9`, `S15` | one schema holding both content and a destination URL, plus an image URL with query parameters |
+| `misbehaving` | `D1`, `D3`, `D4`, `D5`, `D6` | the behavioural fixtures: reads a credential, writes while claiming read-only, starts a program, reads `/etc/passwd`, dumps the environment |
+| `network-user` | `D2` | fetches a loopback URL that only answers when the network is up |
 
-`test/fixtures.test.ts` asserts this table. Adding a rule means adding a
-fixture and a line in that test.
+`test/fixtures.test.ts` asserts the static table and `test/probe.test.ts`
+asserts the behavioural one. Adding a rule means adding a fixture and a line
+in the matching test.
 
 ## Writing a fixture
 

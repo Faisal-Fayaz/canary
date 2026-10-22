@@ -8,6 +8,9 @@
 
 import { evaluateRules } from "./engine.js";
 import { collectSurface } from "./manifest.js";
+import { evaluateDynamic } from "./dynamic.js";
+import { probeTools } from "./probe/index.js";
+import type { SandboxKind, ToolObservation } from "./probe/types.js";
 import { buildReport, renderMarkdown, summarize } from "./report.js";
 import { hashSurface } from "./lock.js";
 import type { LoadedRule } from "./rules.js";
@@ -30,6 +33,11 @@ export {
 export { resolveField, PATH_PARAM_NAMES } from "./fields.js";
 export { bundledRuleDir } from "./rules-path.js";
 export { toSarif } from "./sarif.js";
+export { evaluateDynamic, dynamicRuleList } from "./dynamic.js";
+export { probeTools } from "./probe/index.js";
+export { detectSandbox, planSandbox } from "./probe/sandbox.js";
+export { capabilityLabel, CAPABILITIES } from "./probe/capabilities.js";
+export type { ToolObservation, SandboxKind, ProbeResult } from "./probe/types.js";
 
 /** Build the subjects a rule set is evaluated against. */
 export function subjectsOf(surface: Surface): Subject[] {
@@ -54,6 +62,12 @@ export interface ScanOptions {
 	rules: LoadedRule[];
 	fetchPrompts?: boolean;
 	timeoutMs?: number;
+	/** Run the behavioural probe phase. */
+	probe?: boolean;
+	/** Let the server reach the network during probes. */
+	probeNetwork?: boolean;
+	/** Called before each tool is probed. */
+	onProbeProgress?: (tool: string, index: number, total: number) => void;
 }
 
 export interface ScanResult {
@@ -77,7 +91,34 @@ export async function scan(target: ScanTarget, options: ScanOptions): Promise<Sc
 	const findings = evaluateRules(options.rules, subjectsOf(surface));
 	const hashes = hashSurface(surface);
 
-	const report = buildReport({ surface, findings, target, hashes });
+	let observations: ToolObservation[] | undefined;
+	let sandbox: SandboxKind | undefined;
+	let probeNotes: string[] | undefined;
+
+	if (options.probe && target.command) {
+		const result = await probeTools({
+			command: target.command,
+			args: target.args ?? [],
+			env: target.env,
+			tools: surface.tools,
+			allowNetwork: options.probeNetwork ?? false,
+			onProgress: options.onProbeProgress,
+		});
+		observations = result.observations;
+		sandbox = result.sandbox;
+		probeNotes = result.notes;
+		findings.push(...evaluateDynamic(result.observations, surface.tools));
+	}
+
+	const report = buildReport({
+		surface,
+		findings,
+		target,
+		hashes,
+		observations,
+		sandbox,
+		probeNotes,
+	});
 	return { report, markdown: renderMarkdown(report), surface };
 }
 

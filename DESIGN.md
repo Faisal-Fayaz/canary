@@ -6,7 +6,8 @@
 ## Status
 
 **v0.1 — static phase: DONE.** See [README.md](README.md) for usage.
-45 tests, 15 shipped rules, 6 fixtures, SARIF output.
+**v0.2 — probe phase: DONE.** 56 tests, 15 static rules, 6 dynamic rules,
+8 fixtures, SARIF output.
 
 The rest of this document is the plan for what comes next.
 
@@ -76,6 +77,21 @@ Collect: server name/version, `instructions`, per-tool name, description,
 
 Each tool is called with benign synthetic arguments inside a sandbox. Canary
 records what the server *did*, not what it said it would do.
+
+**Implemented in v0.2.** The sandbox is bubblewrap: filesystem read-only,
+credentials in the real home masked, `HOME` pointed at a fake one, environment
+cleared, no network by default. Three observation mechanisms:
+
+| Observation | Mechanism | Catches |
+|---|---|---|
+| filesystem writes and deletes | snapshot diff of the scratch tree | `fs.write`, `fs.delete` |
+| programs started | `strace` exec log, timestamped and attributed | `exec.spawn` |
+| reads of things it should not | canary files and tokens | `fs.read.credential`, `fs.read.outside`, `env.read` |
+| network use | differential: same tools, network cut and network on | `net.egress` |
+
+The dynamic rules are D1–D6. **D6 (annotation-lie)** is the headline: a
+server that declares `readOnlyHint: true` and then writes a file. Only a
+behavioural check can find it.
 
 ### Phase 3 — Verdict
 

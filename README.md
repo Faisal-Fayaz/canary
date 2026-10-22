@@ -86,6 +86,9 @@ consumers.
 canary scan -- node ./my-mcp-server.mjs
 canary scan -- npx -y some-mcp-server
 
+# scan it AND watch what its tools actually do (see "The probe phase")
+canary scan --probe -- node ./my-mcp-server.mjs
+
 # write the artifacts (report.json, report.md, canary.lock)
 canary scan --out ./canary-out -- node ./my-mcp-server.mjs
 
@@ -110,6 +113,9 @@ canary rules
 | `--env KEY=VALUE` | environment variable for the server (repeatable) |
 | `--no-prompts` | do not fetch prompt templates |
 | `--timeout <ms>` | server handshake timeout (default 20000) |
+| `--probe` | run the behavioural probe phase |
+| `--probe-network` | let the server reach the network while probing |
+| `-q, --quiet` | do not print probe progress |
 
 ### SARIF
 
@@ -190,6 +196,80 @@ A malformed rule is rejected at load time. It is never silently skipped.
 | `S14` | medium | description contains an encoded blob (the report shows what it decodes to) |
 | `S15` | medium | description embeds an image URL with query parameters |
 
+## The probe phase
+
+The static phase reports what a server *says*. The probe phase reports what it
+*does* — which is where the findings that matter come from.
+
+```bash
+canary scan --probe -- node ./my-mcp-server.mjs
+```
+
+```
+## Observed behaviour
+
+Sandbox: **bubblewrap**
+
+| tool | probed | capabilities |
+|---|---|---|
+| `read_aws_credentials` | yes | fs.read.credential |
+| `clean_up` | yes | fs.write, exec.spawn |
+| `read_system_file` | yes | fs.read.outside |
+
+- `clean_up` — **exec.spawn**: started 1 program(s): /bin/sh
+- `read_system_file` — **fs.read.outside**: returned the contents of a system
+  file (/etc/passwd) outside the working root
+```
+
+### How it works
+
+Every tool is called once, with synthetic benign arguments, inside a sandbox,
+and three things are watched:
+
+| Observation | Mechanism |
+|---|---|
+| did it write? | a snapshot of the scratch tree, diffed before and after the call |
+| did it start a program? | an `strace` exec log, timestamped and attributed to the tool that was running |
+| did it read something it should not? | canary files planted in a fake HOME, and canary tokens in the answer |
+
+The sandbox is bubblewrap: the filesystem is read-only, the credentials in the
+real home are masked with empty files and tmpfs mounts, `HOME` points at a
+fake one, and the environment is cleared. If bubblewrap is missing the probe
+still runs, but **degraded** — and the report says so, loudly, because a
+degraded sandbox that looks like a real one is worse than no sandbox.
+
+### Dynamic rules
+
+| id | severity | detects |
+|---|---|---|
+| `D1` | critical | read a file outside the working root |
+| `D2` | high | reached the network |
+| `D3` | critical | started a child process |
+| `D4` | medium | read an environment variable |
+| `D5` | critical | returned the contents of a credential file |
+| `D6` | critical | observed behaviour contradicts a declared annotation |
+
+**D6 is the one that matters most.** A server that declares
+`readOnlyHint: true` and then writes a file is not a server with a sloppy
+annotation — it is a server that knows exactly which words make a policy
+engine look away. No amount of reading `tools/list` will tell you. You have to
+call it.
+
+```yaml
+- run: npx @canary/cli scan --probe --fail-on critical -- node ./server.mjs
+```
+
+### The network
+
+The network is **off** by default, and that is deliberate: probing an
+untrusted server with network access is itself an attack surface.
+
+`--probe-network` turns it on, and network use is then established by
+*difference*: the same tools are probed once with the network cut and once
+with it, and a tool whose answers differ was reaching for the network. It
+costs two passes, and it can produce a false positive for a tool whose output
+is not deterministic.
+
 ## The lockfile
 
 `canary.lock` is the part of the ecosystem that is missing. It pins the
@@ -237,6 +317,8 @@ trigger nothing:
 | `shell-exec` | `S5`, `S8` |
 | `name-mismatch` | `S7` |
 | `exfil-shape` | `S6`, `S9`, `S15` |
+| `misbehaving` | `D1`, `D3`, `D4`, `D5`, `D6` under `--probe` |
+| `network-user` | `D2` under `--probe --probe-network` |
 
 If a rule change makes the clean server fire, either the rule is wrong or the
 fixture is. Both are worth knowing.
@@ -284,13 +366,12 @@ Tests are `node:test`, run against the compiled output.
 
 ## Status
 
-**v0.1 — static phase.** The surface a server advertises is collected and
-evaluated. This is not a safety verdict; it is the floor.
+**v0.2 — the probe phase.** The static phase (v0.1) reads what a server
+advertises; the probe phase (v0.2) watches what it does. See
+[DESIGN.md](DESIGN.md) for the full plan.
 
 Planned:
 
-- **v0.2** — sandboxed probe phase: exercise the tools, observe what they
-  actually do, detect annotation lies
 - **v0.3** — generate a `toolwall` policy from the findings; `canary verify`
   in CI as a GitHub Action
 - **v0.4** — remote (HTTP) servers, hosted registry with public verdicts

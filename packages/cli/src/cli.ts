@@ -49,12 +49,17 @@ USAGE
 
 SCAN OPTIONS
   --rules <dir>        extra rule directory (repeatable); bundled rules always apply
-  --format <fmt>       json | markdown | both | none   (default: markdown)
+  --format <fmt>       json | markdown | both | sarif | none   (default: markdown)
   --out <dir>          write report.json, report.md and canary.lock here
   --fail-on <sev>      exit 1 at or above this severity   (default: high)
   --env KEY=VALUE      environment variable for the server (repeatable)
   --no-prompts         do not fetch prompt templates
   --timeout <ms>       server handshake timeout (default: 20000)
+
+PROBE OPTIONS (the probe phase runs untrusted code inside a sandbox)
+  --probe              call the tools and observe what they do
+  --probe-network      let the server reach the network while probing
+  -q, --quiet          do not print probe progress
 
 SEVERITIES (lowest to highest)
   ${SEVERITIES.join(" < ")}
@@ -87,6 +92,9 @@ function parse(argv: string[]): Options {
 			env: { type: "string", multiple: true },
 			timeout: { type: "string" },
 			"no-prompts": { type: "boolean" },
+			probe: { type: "boolean" },
+			"probe-network": { type: "boolean" },
+			quiet: { type: "boolean", short: "q" },
 			help: { type: "boolean", short: "h" },
 			version: { type: "boolean" },
 		},
@@ -165,12 +173,25 @@ async function cmdScan(options: Options): Promise<number> {
 	const timeoutMs = str(values.timeout) ? Number(str(values.timeout)) : undefined;
 	if (timeoutMs !== undefined && !Number.isFinite(timeoutMs)) fail("--timeout must be a number");
 
+	// The probe phase is off unless asked for. It runs untrusted code.
+	const probe = values.probe === true;
+	const probeNetwork = values["probe-network"] === true;
+	if (probeNetwork && !probe) {
+		fail("--probe-network needs --probe");
+	}
+
 	const result = await scan(
 		{ ...target, env: envFrom(strList(values.env)) },
 		{
 			rules,
 			fetchPrompts: !values["no-prompts"],
 			timeoutMs,
+			probe,
+			probeNetwork,
+			onProbeProgress: (tool, index, total) => {
+				if (values.quiet === true) return;
+				process.stderr.write(`canary: probing ${tool} (${index + 1}/${total})\n`);
+			},
 		},
 	);
 

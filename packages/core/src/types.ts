@@ -6,8 +6,11 @@
  * collects that surface; the rule engine evaluates rules against it.
  */
 
-export type Severity = "critical" | "high" | "medium" | "low" | "info";
+import type { ToolObservation as ProbeObservation, SandboxKind } from "./probe/types.js";
 
+export type { ProbeObservation, SandboxKind };
+
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
 /** Weakest first. Index in this array IS the precedence order. */
 export const SEVERITIES: readonly Severity[] = ["info", "low", "medium", "high", "critical"] as const;
 
@@ -155,4 +158,10 @@ export interface Report {
 	summary: ReportSummary;
 	findings: Finding[];
 	notes: string[];
+	/** What the tools were observed doing, when the probe phase ran. */
+	observations?: ProbeObservation[];
+	/** Which sandbox the probe used. */
+	sandbox?: SandboxKind;
+	/** Caveats about the probe phase. */
+	probeNotes?: string[];
 }

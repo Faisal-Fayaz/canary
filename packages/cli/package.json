@@ -1,6 +1,6 @@
 {
   "name": "@canary/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Scan MCP servers for what they advertise — and what that means for your agent.",
   "type": "module",
   "bin": {

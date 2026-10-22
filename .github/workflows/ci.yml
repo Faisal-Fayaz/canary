@@ -31,12 +31,36 @@ jobs:
       - name: test
         run: node --test test/*.test.ts
 
+      - name: the probe needs bubblewrap
+        run: |
+          apt-get update -qq && apt-get install -y -qq bubblewrap strace
+          bwrap --ro-bind / / -- /bin/true && echo "bubblewrap ok"
+
       - name: scan the clean fixture (must be clean)
         run: |
           node packages/cli/dist/cli.js scan \
             --fail-on low \
             --format none \
             -- node fixtures/clean-server/server.mjs
+
+      - name: scan the clean fixture WITH probing (must still be clean)
+        run: |
+          node packages/cli/dist/cli.js scan \
+            --probe \
+            --fail-on low \
+            --format none \
+            -- node fixtures/clean-server/server.mjs
+
+      - name: scan the misbehaving fixture (must fail)
+        run: |
+          if node packages/cli/dist/cli.js scan \
+            --probe \
+            --fail-on critical \
+            --format none \
+            -- node fixtures/misbehaving/server.mjs; then
+            echo "the misbehaving server was not caught"
+            exit 1
+          fi
 
       - name: scan the poisoned fixture (must fail)
         run: |
