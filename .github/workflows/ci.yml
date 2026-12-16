@@ -22,11 +22,13 @@ jobs:
 
       - run: npm ci
 
-      - name: typecheck
-        run: npm run typecheck
-
+      # Build first: the CLI's typecheck needs @canary/core's emitted types,
+      # which do not exist on a fresh checkout.
       - name: build
         run: npm run build
+
+      - name: typecheck
+        run: npm run typecheck
 
       - name: install the sandbox tools
         # The probe phase needs bubblewrap to isolate the server and strace to
