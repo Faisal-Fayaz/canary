@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "npm run build -w @canary/core && npm run build -w mcp-canary",
-    "typecheck": "npm run typecheck -w @canary/core && npm run typecheck -w @canary/cli",
+    "typecheck": "npm run typecheck -w @canary/core && npm run typecheck -w mcp-canary",
     "test": "npm run build && node --test test/*.test.ts",
     "test:only": "node --test test/*.test.ts",
     "scan:fixtures": "node packages/cli/dist/cli.js scan --out /tmp/canary-demo -- node fixtures/clean-server/server.mjs"
