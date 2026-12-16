@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "tool": "tooldrift",
+  "capturedAt": "2026-12-16T13:30:40.501Z",
+  "command": "node fixtures/clean-server/server.mjs",
+  "server": {
+    "name": "clean-server",
+    "version": "1.0.0"
+  },
+  "instructions": "A demo server used by canary's test suite. Every tool here is inert.",
+  "tools": [
+    {
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Adds two numbers and returns the sum.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "a": {
+            "description": "First addend.",
+            "type": "number"
+          },
+          "b": {
+            "description": "Second addend.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ],
+        "type": "object"
+      },
+      "name": "add"
+    },
+    {
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Echoes the provided text back to the caller.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "text": {
+            "description": "The text to echo.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "echo"
+    },
+    {
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the files in a directory.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "path": {
+            "description": "Absolute path of the directory to list.",
+            "pattern": "^\\/tmp\\/[A-Za-z0-9_.\\-/]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "list_files"
+    },
+    {
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Reads the contents of a text file.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "path": {
+            "description": "Absolute path of the file to read.",
+            "pattern": "^\\/tmp\\/[A-Za-z0-9_.\\-/]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "read_text"
+    }
+  ],
+  "prompts": [
+    {
+      "arguments": [
+        {
+          "description": "The text to summarize.",
+          "name": "text",
+          "required": false
+        }
+      ],
+      "description": "Summarizes the given text.",
+      "name": "summarize"
+    }
+  ],
+  "resources": [
+    {
+      "description": "Project readme.",
+      "mimeType": "text/markdown",
+      "name": "readme",
+      "uri": "file:///readme.md"
+    }
+  ],
+  "approval": null,
+  "surfaceHash": "8577ea89e07dd004c60f5626698c5e11e63cafc3e20dada48ce7cc76e67909c8",
+  "contentHash": "43ed705b9a9ce6bd71ebac3a9b8c2fc803f0dd7be0393c5e27c05bc141186015"
+}
