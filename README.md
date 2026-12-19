@@ -510,6 +510,12 @@ for the announcement.
 
 Publishing: see [docs/publishing.md](docs/publishing.md).
 
+## Related MCP security tools
+
+- [`tooldrift`](https://github.com/Faisal-Fayaz/tooldrift) — semantic drift reports when an MCP server's `tools/list` changes.
+- [`toolwall`](https://github.com/Faisal-Fayaz/toolwall) — argument-level policy firewall for agent tool calls.
+- [`blackbox`](https://github.com/Faisal-Fayaz/blackbox) — flight recorder, fork-and-resume replay harness, and taint lineage auditor for agent runs.
+
 ## License
 
 MIT
